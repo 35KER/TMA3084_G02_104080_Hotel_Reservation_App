@@ -1,11 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import 'room_list_page.dart';
 import 'room_type.dart';
 import 'validators.dart';
 
+/// Saves one reservation. The app uses Firestore by default.
+/// Tests pass a fake, so they do not need Firebase.
+typedef SaveReservation = Future<void> Function(
+  Map<String, dynamic> reservation,
+);
+
+/// Thrown when someone tries to reserve without being logged in.
+class NotLoggedInException implements Exception {
+  const NotLoggedInException();
+}
+
 class BookingFormPage extends StatefulWidget {
-  const BookingFormPage({super.key});
+  const BookingFormPage({super.key, this.saveReservation});
+
+  final SaveReservation? saveReservation;
 
   @override
   State<BookingFormPage> createState() => _BookingFormPageState();
@@ -21,6 +36,8 @@ class _BookingFormPageState extends State<BookingFormPage> {
   RoomPreference _room = RoomPreference.double;
   bool _breakfast = false;
   bool _accepted = false;
+  bool _isSubmitting = false;
+
   String? _dateError;
   String? _policyError;
 
@@ -29,6 +46,18 @@ class _BookingFormPageState extends State<BookingFormPage> {
     _nameController.dispose();
     _phoneController.dispose();
     super.dispose();
+  }
+
+  // Get the room name
+  String get _roomName {
+    switch (_room) {
+      case RoomPreference.single:
+        return 'Single Room';
+      case RoomPreference.double:
+        return 'Double Room';
+      case RoomPreference.family:
+        return 'Family Room';
+    }
   }
 
   // Checks whether all required fields are valid
@@ -57,7 +86,23 @@ class _BookingFormPageState extends State<BookingFormPage> {
     });
   }
 
-  void _submit() {
+  // The real save: adds the reservation to Firestore with the user's UID.
+  Future<void> _saveToFirestore(Map<String, dynamic> reservation) async {
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
+      throw const NotLoggedInException();
+    }
+
+    await FirebaseFirestore.instance.collection('reservations').add({
+      ...reservation,
+      'uid': user.uid,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  // Save reservation, then open the room list
+  Future<void> _submit() async {
     final formIsValid = _formKey.currentState!.validate();
     final dateError = validateCheckIn(_checkIn);
     final policyError = validateAgreement(_accepted);
@@ -67,43 +112,76 @@ class _BookingFormPageState extends State<BookingFormPage> {
       _policyError = policyError;
     });
 
-    if (!formIsValid || dateError != null || policyError != null) return;
+    if (!formIsValid || dateError != null || policyError != null) {
+      return;
+    }
 
-    final guest = _nameController.text.trim();
-    final checkInText = MaterialLocalizations.of(context)
-        .formatShortDate(_checkIn!);
+    setState(() => _isSubmitting = true);
 
-    // VISUAL CHANGE 1: Floating Snackbar with close button
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Booking saved for $guest'),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        action: SnackBarAction(
-          label: 'CLOSE',
-          onPressed: () {
-            ScaffoldMessenger.of(context).hideCurrentSnackBar();
-          },
+    try {
+      // Tests pass their own save; the app uses Firestore.
+      final save = widget.saveReservation ?? _saveToFirestore;
+
+      await save({
+        'guestName': _nameController.text.trim(),
+        'phone': _phoneController.text.trim(),
+        'checkIn': Timestamp.fromDate(_checkIn!),
+        'guests': _guests.round(),
+        'roomType': _roomName,
+        'breakfast': _breakfast,
+        'policyAccepted': _accepted,
+      });
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Reservation saved successfully!'),
+          behavior: SnackBarBehavior.floating,
         ),
-      ),
-    );
+      );
 
-    Navigator.push(
-      context,
-      PageRouteBuilder<void>(
-        pageBuilder: (context, animation, secondaryAnimation) {
-          return RoomListPage(
-            preferred: _room,
-            guests: _guests.round(),
-            checkIn: checkInText,
-          );
-        },
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          return FadeTransition(opacity: animation, child: child);
-        },
-        transitionDuration: const Duration(milliseconds: 400),
-      ),
-    );
+      final checkInText = MaterialLocalizations.of(context)
+          .formatShortDate(_checkIn!);
+
+      Navigator.push(
+        context,
+        PageRouteBuilder<void>(
+          pageBuilder: (context, animation, secondaryAnimation) {
+            return RoomListPage(
+              preferred: _room,
+              guests: _guests.round(),
+              checkIn: checkInText,
+            );
+          },
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            return FadeTransition(opacity: animation, child: child);
+          },
+          transitionDuration: const Duration(milliseconds: 400),
+        ),
+      );
+    } on NotLoggedInException {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please log in before making a reservation.'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to save reservation: $e'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
   }
 
   @override
@@ -130,7 +208,7 @@ class _BookingFormPageState extends State<BookingFormPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // VISUAL CHANGE 2: Guest information inside a Card
+              // Guest Information
               Card(
                 color: Colors.white,
                 elevation: 0,
@@ -178,7 +256,7 @@ class _BookingFormPageState extends State<BookingFormPage> {
 
               const SizedBox(height: 16),
 
-              // VISUAL CHANGE 2: Booking preferences inside another Card
+              // Booking Preferences
               Card(
                 color: Colors.white,
                 elevation: 0,
@@ -211,7 +289,6 @@ class _BookingFormPageState extends State<BookingFormPage> {
                         ),
                       ),
 
-                      // ANIMATION 1: Date error fades in 
                       AnimatedOpacity(
                         opacity: dateError == null ? 0.0 : 1.0,
                         duration: const Duration(milliseconds: 300),
@@ -286,7 +363,6 @@ class _BookingFormPageState extends State<BookingFormPage> {
                         },
                       ),
 
-                      // ANIMATION 1: Policy error fades in 
                       AnimatedOpacity(
                         opacity: policyError == null ? 0.0 : 1.0,
                         duration: const Duration(milliseconds: 300),
@@ -303,7 +379,7 @@ class _BookingFormPageState extends State<BookingFormPage> {
 
               const SizedBox(height: 20),
 
-              // ANIMATION 1: Reserve button background and icon appear when valid
+              // Reserve Button
               AnimatedContainer(
                 duration: const Duration(milliseconds: 300),
                 curve: Curves.easeInOut,
@@ -317,7 +393,7 @@ class _BookingFormPageState extends State<BookingFormPage> {
                   width: double.infinity,
                   height: 50,
                   child: FilledButton(
-                    onPressed: _submit,
+                    onPressed: _isSubmitting ? null : _submit,
                     style: FilledButton.styleFrom(
                       backgroundColor: Colors.transparent,
                       disabledBackgroundColor: Colors.transparent,
@@ -330,22 +406,28 @@ class _BookingFormPageState extends State<BookingFormPage> {
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Text('Reserve'),
-                        AnimatedOpacity(
-                          opacity: _isFormReady ? 1.0 : 0.0,
-                          duration: const Duration(milliseconds: 300),
-                          child: const Row(
+                    child: _isSubmitting
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              SizedBox(width: 8),
-                              Icon(Icons.check_circle_outline),
+                              const Text('Reserve'),
+                              AnimatedOpacity(
+                                opacity: _isFormReady ? 1.0 : 0.0,
+                                duration: const Duration(milliseconds: 300),
+                                child: const Row(
+                                  children: [
+                                    SizedBox(width: 8),
+                                    Icon(Icons.check_circle_outline),
+                                  ],
+                                ),
+                              ),
                             ],
                           ),
-                        ),
-                      ],
-                    ),
                   ),
                 ),
               ),

@@ -1,0 +1,266 @@
+import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
+import 'my_bookings_page.dart';
+import 'validators.dart';
+
+void showAppMessage(BuildContext context, String message) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(message),
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      action: SnackBarAction(label: 'CLOSE', onPressed: () {}),
+    ),
+  );
+}
+
+Widget sectionCard(BuildContext context, String title, Widget child) {
+  return Card(
+    elevation: 0,
+    margin: EdgeInsets.zero,
+    color: Colors.white,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(18),
+      side: const BorderSide(color: Color(0xFFE1EAE2)),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 16),
+          child,
+        ],
+      ),
+    ),
+  );
+}
+
+// HOME SCREEN: show user data, change display name, delete user, logout.
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final _nameFormKey = GlobalKey<FormState>();
+  late final TextEditingController _newDisplayName;
+
+  String _identifier = '-';
+  String _displayName = '-';
+  String _created = '-';
+  String _lastSignIn = '-';
+  String _userUid = '-';
+
+  String _fmt(DateTime? time) =>
+      time == null ? '-' : time.toString().split('.').first;
+
+  // Get and display user data
+  @override
+  void initState() {
+    super.initState();
+    _newDisplayName = TextEditingController();
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      _identifier = user.email ?? '-';
+      _displayName = user.displayName ?? '-';
+      _created = _fmt(user.metadata.creationTime);
+      _lastSignIn = _fmt(user.metadata.lastSignInTime);
+      _userUid = user.uid;
+    }
+  }
+
+  @override
+  void dispose() {
+    _newDisplayName.dispose();
+    super.dispose();
+  }
+
+  // Update the display name
+  Future<void> _updateDisplayName() async {
+    if (!_nameFormKey.currentState!.validate()) return;
+    final user = FirebaseAuth.instance.currentUser;
+    final name = _newDisplayName.text.trim();
+    if (user == null || name.isEmpty) return;
+
+    try {
+      await user.updateDisplayName(name);
+      if (!mounted) return;
+      setState(() => _displayName = name);
+      _newDisplayName.clear();
+      _nameFormKey.currentState?.reset();
+      showAppMessage(context, 'Display name updated.');
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      showAppMessage(context, 'Could not update name: ${e.message ?? e.code}');
+    }
+  }
+
+  // Delete the user
+  Future<void> _deleteUser() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete account?'),
+        content: const Text('This removes your account permanently.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    try {
+      await user.delete();
+      if (!mounted) return;
+      Navigator.pushReplacementNamed(context, '/login');
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      if (e.code == 'requires-recent-login') {
+        showAppMessage(
+          context,
+          'For security, log out and log in again, then delete your account.',
+        );
+      } else {
+        showAppMessage(context, 'Could not delete: ${e.message ?? e.code}');
+      }
+    }
+  }
+
+  // Logout
+  Future<void> _logout() async {
+    await FirebaseAuth.instance.signOut();
+    if (!mounted) return;
+    Navigator.pushReplacementNamed(context, '/login');
+  }
+
+  Widget _detailRow(IconData icon, String title, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: const Color(0xFF527A5B)),
+          const SizedBox(width: 10),
+          Text('$title: ', style: const TextStyle(fontWeight: FontWeight.w600)),
+          Expanded(child: Text(value)),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Account'),
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        actions: [
+          IconButton(
+            onPressed: _logout,
+            tooltip: 'Logout',
+            icon: const Icon(Icons.logout),
+          ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            sectionCard(
+              context,
+              'Your Details',
+              Column(
+                children: [
+                  _detailRow(Icons.email_outlined, 'Identifier', _identifier),
+                  _detailRow(
+                    Icons.badge_outlined,
+                    'Display name',
+                    _displayName,
+                  ),
+                  _detailRow(Icons.calendar_month, 'Created', _created),
+                  _detailRow(Icons.login, 'Last sign in', _lastSignIn),
+                  _detailRow(Icons.fingerprint, 'User UID', _userUid),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Form(
+              key: _nameFormKey,
+              child: sectionCard(
+                context,
+                'Change Display Name',
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextFormField(
+                      controller: _newDisplayName,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(
+                        hintText: 'New display name',
+                        prefixIcon: Icon(Icons.person_outline),
+                      ),
+                      validator: validateName,
+                    ),
+                    const SizedBox(height: 14),
+                    OutlinedButton(
+                      onPressed: _updateDisplayName,
+                      child: const Text('Change display name'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: () => Navigator.pushNamed(context, '/booking'),
+              child: const Text('Book a Room'),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const MyBookingsPage()),
+              ),
+              icon: const Icon(Icons.bookmark_outline),
+              label: const Text('My Bookings'),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton(
+              onPressed: _deleteUser,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.error,
+              ),
+              child: const Text('Delete user'),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.pushNamed(context, '/ai'),
+              icon: const Icon(Icons.auto_awesome),
+              label: const Text('Ask AI'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

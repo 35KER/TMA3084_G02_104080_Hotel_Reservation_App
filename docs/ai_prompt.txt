@@ -1,3 +1,4 @@
+#Lab 06
 Context: Flutter app. Screen: lib/booking_form_page.dart (BookingFormPage).
 Requirement REQ-12: a guest can reserve a room only after
 entering valid details.
@@ -21,4 +22,17 @@ AC4  Given valid name, phone, check-in date, and accepted policy
 AC5  Given an error under the name field
      When the guest types a valid name
      Then the error disappears
+
+#Lab 07
+Write a Dart class
+FirebaseAiService that implements
+AiService using firebase_ai.
+Use a 20 second timeout.
+Map quota errors to
+RateLimitException.
+Return an AiException with a
+clear message for any other
+failure.
+Never include an API key.
+
      

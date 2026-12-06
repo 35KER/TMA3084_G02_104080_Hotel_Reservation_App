@@ -1,0 +1,61 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:firebase_ai/firebase_ai.dart';
+
+import 'ai_service.dart';
+
+/// Talks to Gemini through Firebase AI Logic.
+/// No API key is stored in the app: Firebase handles access for the project
+/// (and App Check protects it).
+class FirebaseAiService implements AiService {
+  /// Pass a [model] only in tests. The app uses the default one.
+  FirebaseAiService({GenerativeModel? model}) : _injected = model;
+
+  /// Model name from the Firebase AI Logic docs. Change it here if needed.
+  static const String modelName = 'gemini-3.8-flash';
+
+  static const Duration timeout = Duration(seconds: 20);
+
+  final GenerativeModel? _injected;
+
+  // Created on first use, so building this class never touches Firebase.
+  late final GenerativeModel _model =
+      _injected ?? FirebaseAI.googleAI().generativeModel(model: modelName);
+
+  @override
+  Future<String> ask(String prompt) async {
+    final question = prompt.trim();
+    if (question.isEmpty) {
+      throw AiException('Please type a question first.');
+    }
+
+    try {
+      final response = await _model
+          .generateContent([Content.text(question)])
+          .timeout(timeout);
+
+      final text = response.text?.trim() ?? '';
+      if (text.isEmpty) {
+        throw AiException('The AI did not return an answer. Try again.');
+      }
+      return text;
+    } on AiException {
+      // Our own messages (including the empty answer above) pass through.
+      rethrow;
+    } on TimeoutException {
+      throw AiException(
+        'The AI took longer than ${timeout.inSeconds} seconds. Try again.',
+      );
+    } on QuotaExceeded {
+      // Too many requests or quota used up.
+      throw RateLimitException();
+    } on FirebaseAIException catch (e) {
+      throw AiException('The AI service returned an error: ${e.message}');
+    } on SocketException {
+      throw AiException('No internet connection. Check your network.');
+    } catch (_) {
+      throw AiException('Something went wrong with the AI. Try again.');
+    }
+  }
+}
