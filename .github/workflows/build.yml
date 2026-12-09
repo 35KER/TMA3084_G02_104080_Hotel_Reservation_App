@@ -31,8 +31,8 @@ jobs:
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
-          test -s android/app/google-services.json
+          echo "$GOOGLE_SERVICES_JSON" | base64 --decode > android/app/google-services.json
+          python3 -m json.tool android/app/google-services.json > /dev/null
 
       - name: Create .env with MapTiler key
         env:
