@@ -1,16 +1,23 @@
 name: Build
 
 on: [push, pull_request]
-      # TODO: Checkout repository
 
-      # TODO: Setup Flutter
-
-      # TODO: Install dependencies
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
       - name: Build APK
-        run: >
-          flutter build apk
-          --dart-define=AI_PROXY_URL=${{ secrets.AI_PROXY_URL }}
+        run: flutter build apk --release
