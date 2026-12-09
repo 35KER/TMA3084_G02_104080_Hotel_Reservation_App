@@ -44,13 +44,16 @@ Widget sectionCard(BuildContext context, String title, Widget child) {
 
 // HOME SCREEN: show user data, change display name, delete user, logout.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  final FirebaseAuth? auth;
+
+  const HomeScreen({super.key, this.auth});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  FirebaseAuth get _auth => widget.auth ?? FirebaseAuth.instance;
   final _nameFormKey = GlobalKey<FormState>();
   late final TextEditingController _newDisplayName;
 
@@ -68,7 +71,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _newDisplayName = TextEditingController();
-    final user = FirebaseAuth.instance.currentUser;
+    final user = _auth.currentUser;
     if (user != null) {
       _identifier = user.email ?? '-';
       _displayName = user.displayName ?? '-';
@@ -87,7 +90,7 @@ class _HomeScreenState extends State<HomeScreen> {
   // Update the display name
   Future<void> _updateDisplayName() async {
     if (!_nameFormKey.currentState!.validate()) return;
-    final user = FirebaseAuth.instance.currentUser;
+    final user = _auth.currentUser;
     final name = _newDisplayName.text.trim();
     if (user == null || name.isEmpty) return;
 
@@ -106,7 +109,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Delete the user
   Future<void> _deleteUser() async {
-    final user = FirebaseAuth.instance.currentUser;
+    final user = _auth.currentUser;
     if (user == null) return;
 
     final confirmed = await showDialog<bool>(
@@ -147,7 +150,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Logout
   Future<void> _logout() async {
-    await FirebaseAuth.instance.signOut();
+    await _auth.signOut();
     if (!mounted) return;
     Navigator.pushReplacementNamed(context, '/login');
   }
@@ -167,8 +170,26 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  // Outlined sage button used for every secondary action
+  Widget _menuButton(IconData icon, String label, VoidCallback onPressed) {
+    return OutlinedButton.icon(
+      onPressed: onPressed,
+      icon: Icon(icon),
+      label: Text(label),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(48),
+        backgroundColor: Colors.white,
+        foregroundColor: const Color(0xFF365B3E),
+        side: const BorderSide(color: Color(0xFF7C9A83)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final errorColor = Theme.of(context).colorScheme.error;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Account'),
@@ -222,41 +243,67 @@ class _HomeScreenState extends State<HomeScreen> {
                       validator: validateName,
                     ),
                     const SizedBox(height: 14),
-                    OutlinedButton(
-                      onPressed: _updateDisplayName,
-                      child: const Text('Change display name'),
+                    _menuButton(
+                      Icons.edit_outlined,
+                      'Change display name',
+                      _updateDisplayName,
                     ),
                   ],
                 ),
               ),
             ),
             const SizedBox(height: 24),
-            FilledButton(
+
+            // Main action
+            FilledButton.icon(
               onPressed: () => Navigator.pushNamed(context, '/booking'),
-              child: const Text('Book a Room'),
+              icon: const Icon(Icons.hotel_outlined),
+              label: const Text('Book a Room'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
             ),
             const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: () => Navigator.push(
+
+            // Other actions
+            _menuButton(
+              Icons.bookmark_outline,
+              'My Bookings',
+              () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => const MyBookingsPage()),
               ),
-              icon: const Icon(Icons.bookmark_outline),
-              label: const Text('My Bookings'),
             ),
             const SizedBox(height: 10),
-            OutlinedButton(
+            _menuButton(
+              Icons.map_outlined,
+              'Hotel Map',
+              () => Navigator.pushNamed(context, '/map'),
+            ),
+            const SizedBox(height: 10),
+            _menuButton(
+              Icons.auto_awesome,
+              'Ask AI',
+              () => Navigator.pushNamed(context, '/ai'),
+            ),
+
+            // Danger zone
+            const SizedBox(height: 28),
+            FilledButton.icon(
               onPressed: _deleteUser,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.error,
+              icon: const Icon(Icons.delete_outline),
+              label: const Text('Delete user'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+                backgroundColor: errorColor,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
               ),
-              child: const Text('Delete user'),
-            ),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: () => Navigator.pushNamed(context, '/ai'),
-              icon: const Icon(Icons.auto_awesome),
-              label: const Text('Ask AI'),
             ),
           ],
         ),

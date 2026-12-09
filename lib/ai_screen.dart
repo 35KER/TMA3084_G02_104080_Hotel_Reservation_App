@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:hotel_reservation_app/ai_service.dart';
 
 import 'with_backoff.dart';
@@ -57,7 +57,7 @@ class _AiScreenState extends State<AiScreen> {
       });
     } on AiException catch (e) {
       _fail(e.message);
-    } catch (e) {
+    } catch (_) {
       _fail('Something went wrong. Please try again.');
     }
   }
@@ -148,12 +148,6 @@ class _AiScreenState extends State<AiScreen> {
             ),
             const SizedBox(height: 8),
             Text(_error),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () => _ask(retry: true),
-              icon: const Icon(Icons.refresh),
-              label: const Text('Try Again'),
-            ),
           ],
         );
     }
@@ -259,6 +253,23 @@ class _AiScreenState extends State<AiScreen> {
 
             // Response card
             _resultCard(),
+
+            // It matches the height of the Ask button.
+            if (_status == AiStatus.error) ...[
+              const SizedBox(height: 14),
+              Align(
+                alignment: Alignment.center,
+                child: SizedBox(
+                  height: 48,
+                  width: 220,
+                  child: OutlinedButton.icon(
+                    onPressed: () => _ask(retry: true),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Try Again'),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),

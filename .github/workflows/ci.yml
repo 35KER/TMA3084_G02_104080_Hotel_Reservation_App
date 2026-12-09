@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*.*.*']
   pull_request:
     branches: [main]
 
@@ -10,12 +11,15 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
+
+      - name: Create .env from env.example.json
+        run: jq -r 'to_entries[] | "\(.key)=\(.value)"' env.example.json > .env
 
       - name: Install packages
         run: flutter pub get
@@ -26,21 +30,13 @@ jobs:
       - name: Run tests with coverage
         run: flutter test --coverage
 
-      - name: Check the coverage threshold
+      - name: Check line coverage is at least 60 percent
         run: |
-          min=60
-          total=$(awk -F: '
-            /^LF:/ { lf += $2 }
-            /^LH:/ { lh += $2 }
-            END { printf "%.1f", 100 * lh / lf }
-          ' coverage/lcov.info)
-          echo "Line coverage: ${total}% (minimum ${min}%)"
-          if awk -v c="$total" -v m="$min" 'BEGIN { exit !(c >= m) }'; then
-            echo "Coverage gate passed"
-          else
-            echo "Coverage is below ${min}%"
-            exit 1
-          fi
+          awk -F: '/^LF:/ { lf += $2 } /^LH:/ { lh += $2 } END {
+            pct = lf > 0 ? lh * 100 / lf : 0
+            printf "Line coverage: %.1f%%\n", pct
+            exit (pct < 60)
+          }' coverage/lcov.info
 
       - name: Upload the coverage report
         if: always()

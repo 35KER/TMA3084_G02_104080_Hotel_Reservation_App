@@ -4,16 +4,23 @@ import 'dart:io';
 import 'package:firebase_ai/firebase_ai.dart';
 import 'package:hotel_reservation_app/ai_service.dart';
 
+typedef AnswerGenerator = Future<String?> Function(String prompt);
+
 /// Talks to Gemini through Firebase AI Logic.
 /// No API key is stored in the app: Firebase handles access for the project
 /// (and App Check protects it).
 class FirebaseAiService implements AiService {
-  static const Duration timeout = Duration(seconds: 20);
+  FirebaseAiService({
+    AnswerGenerator? generateAnswer,
+    this.timeout = const Duration(seconds: 20),
+  }) : _testGenerator = generateAnswer;
+
+  final Duration timeout;
+  final AnswerGenerator? _testGenerator;
 
   // Created on first use, so building this class never touches Firebase.
   late final _model = FirebaseAI.googleAI().generativeModel(
     model: 'gemini-4-hydrogen',
-
     systemInstruction: Content.text('''
 You are a helpful Hotel Information Assistant for a Hotel Reservation App.
 
@@ -81,23 +88,36 @@ Your purpose is to help users understand the available room packages and general
 '''),
   );
 
+  Future<String?> _generateAnswer(String prompt) async {
+    if (_testGenerator != null) {
+      return _testGenerator(prompt);
+    }
+
+    final response = await _model.generateContent([
+      Content.text(prompt),
+    ]);
+
+    return response.text;
+  }
+
   @override
   Future<String> ask(String prompt) async {
     final question = prompt.trim();
+
     if (question.isEmpty) {
       throw AiException('Please type a question first.');
     }
 
     try {
-      final r = await _model
-          .generateContent([Content.text(question)])
-          .timeout(timeout);
+      final response = await _generateAnswer(question).timeout(timeout);
 
-      final text = r.text?.trim() ?? '';
-      if (text.isEmpty) {
+      final answer = response?.trim() ?? '';
+
+      if (answer.isEmpty) {
         throw AiException('The AI did not return an answer. Try again.');
       }
-      return text;
+
+      return answer;
     } on AiException {
       // Our own messages (including the empty answer above) pass through.
       rethrow;

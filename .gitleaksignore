@@ -1,0 +1,9 @@
+# Firebase client config keys in lib/firebase_options.dart.
+# These identify the Firebase project and are safe to commit.
+# Access is protected by Firestore security rules and App Check.
+ed2a57787a91d280c95c6dce6274a118f5c6d94d:lib/firebase_options.dart:gcp-api-key:38
+9419162bef38086a2644815729fef11c57650fc6:lib/firebase_options.dart:gcp-api-key:38
+9419162bef38086a2644815729fef11c57650fc6:lib/firebase_options.dart:gcp-api-key:49
+ed2a57787a91d280c95c6dce6274a118f5c6d94d:lib/firebase_options.dart:gcp-api-key:49
+ed2a57787a91d280c95c6dce6274a118f5c6d94d:lib/firebase_options.dart:gcp-api-key:57
+9419162bef38086a2644815729fef11c57650fc6:lib/firebase_options.dart:gcp-api-key:57

@@ -5,11 +5,19 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'validators.dart';
 
 class MyBookingsPage extends StatelessWidget {
-  const MyBookingsPage({super.key});
+  final FirebaseAuth? auth;
+  final FirebaseFirestore? firestore;
+
+  const MyBookingsPage({
+    super.key,
+    this.auth,
+    this.firestore,
+  });
 
   Future<void> _deleteBooking(
     BuildContext context,
     String documentId,
+    FirebaseFirestore db,
   ) async {
     final confirm = await showDialog<bool>(
       context: context,
@@ -34,7 +42,7 @@ class MyBookingsPage extends StatelessWidget {
     if (confirm != true) return;
 
     try {
-      await FirebaseFirestore.instance
+      await db
           .collection('reservations')
           .doc(documentId)
           .delete();
@@ -42,20 +50,27 @@ class MyBookingsPage extends StatelessWidget {
       if (!context.mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Reservation deleted successfully.')),
+        const SnackBar(
+          content: Text('Reservation deleted successfully.'),
+        ),
       );
     } catch (e) {
       if (!context.mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to delete reservation: $e')),
+        SnackBar(
+          content: Text('Failed to delete reservation: $e'),
+        ),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
+    final currentAuth = auth ?? FirebaseAuth.instance;
+    final db = firestore ?? FirebaseFirestore.instance;
+
+    final user = currentAuth.currentUser;
 
     if (user == null) {
       return Scaffold(
@@ -66,7 +81,7 @@ class MyBookingsPage extends StatelessWidget {
       );
     }
 
-    final bookings = FirebaseFirestore.instance
+    final bookings = db
         .collection('reservations')
         .where('uid', isEqualTo: user.uid)
         .orderBy('createdAt', descending: true);
@@ -83,7 +98,9 @@ class MyBookingsPage extends StatelessWidget {
           }
 
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(
+              child: CircularProgressIndicator(),
+            );
           }
 
           final documents = snapshot.data?.docs ?? [];
@@ -107,7 +124,8 @@ class MyBookingsPage extends StatelessWidget {
               final phone = data['phone'] ?? '';
               final breakfast = data['breakfast'] ?? false;
 
-              final checkIn = (data['checkIn'] as Timestamp).toDate();
+              final checkIn =
+                  (data['checkIn'] as Timestamp).toDate();
 
               return Card(
                 margin: const EdgeInsets.only(bottom: 12),
@@ -118,8 +136,12 @@ class MyBookingsPage extends StatelessWidget {
                     children: [
                       Text(
                         roomType,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.bold),
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
                       ),
                       const SizedBox(height: 8),
                       Text('Guest: $guestName'),
@@ -128,7 +150,9 @@ class MyBookingsPage extends StatelessWidget {
                         'Check-in: ${MaterialLocalizations.of(context).formatShortDate(checkIn)}',
                       ),
                       Text('Guests: $guests'),
-                      Text('Breakfast: ${breakfast ? 'Yes' : 'No'}'),
+                      Text(
+                        'Breakfast: ${breakfast ? 'Yes' : 'No'}',
+                      ),
                       const SizedBox(height: 8),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.end,
@@ -137,9 +161,11 @@ class MyBookingsPage extends StatelessWidget {
                             onPressed: () async {
                               await showDialog<void>(
                                 context: context,
-                                builder: (context) => EditReservationDialog(
+                                builder: (context) =>
+                                    EditReservationDialog(
                                   documentId: document.id,
                                   data: data,
+                                  firestore: db,
                                 ),
                               );
                             },
@@ -150,6 +176,7 @@ class MyBookingsPage extends StatelessWidget {
                             onPressed: () => _deleteBooking(
                               context,
                               document.id,
+                              db,
                             ),
                             icon: const Icon(Icons.delete_outline),
                             label: const Text('Delete'),
@@ -171,23 +198,25 @@ class MyBookingsPage extends StatelessWidget {
   }
 }
 
-
 class EditReservationDialog extends StatefulWidget {
+  final String documentId;
+  final Map<String, dynamic> data;
+  final FirebaseFirestore? firestore;
+
   const EditReservationDialog({
     super.key,
     required this.documentId,
     required this.data,
+    this.firestore,
   });
-
-  final String documentId;
-  final Map<String, dynamic> data;
 
   @override
   State<EditReservationDialog> createState() =>
       _EditReservationDialogState();
 }
 
-class _EditReservationDialogState extends State<EditReservationDialog> {
+class _EditReservationDialogState
+    extends State<EditReservationDialog> {
   final _formKey = GlobalKey<FormState>();
 
   late final TextEditingController _nameController;
@@ -199,6 +228,9 @@ class _EditReservationDialogState extends State<EditReservationDialog> {
   late bool _breakfast;
 
   bool _isSaving = false;
+
+  FirebaseFirestore get _db =>
+      widget.firestore ?? FirebaseFirestore.instance;
 
   final List<String> _roomTypes = [
     'Single Room',
@@ -218,7 +250,9 @@ class _EditReservationDialogState extends State<EditReservationDialog> {
       text: widget.data['phone'] ?? '',
     );
 
-    _checkIn = (widget.data['checkIn'] as Timestamp).toDate();
+    _checkIn =
+        (widget.data['checkIn'] as Timestamp).toDate();
+
     _guests = widget.data['guests'] ?? 1;
     _roomType = widget.data['roomType'] ?? 'Double Room';
     _breakfast = widget.data['breakfast'] ?? false;
@@ -252,7 +286,7 @@ class _EditReservationDialogState extends State<EditReservationDialog> {
     setState(() => _isSaving = true);
 
     try {
-      await FirebaseFirestore.instance
+      await _db
           .collection('reservations')
           .doc(widget.documentId)
           .update({
@@ -290,10 +324,17 @@ class _EditReservationDialogState extends State<EditReservationDialog> {
 
   Widget _sectionTitle(String title, IconData icon) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12, top: 8),
+      padding: const EdgeInsets.only(
+        bottom: 12,
+        top: 8,
+      ),
       child: Row(
         children: [
-          Icon(icon, size: 20, color: Colors.green.shade700),
+          Icon(
+            icon,
+            size: 20,
+            color: Colors.green.shade700,
+          ),
           const SizedBox(width: 8),
           Text(
             title,
@@ -337,12 +378,10 @@ class _EditReservationDialogState extends State<EditReservationDialog> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                // GUEST INFORMATION
                 _sectionTitle(
                   'Guest Information',
                   Icons.person_outline,
                 ),
-
                 TextFormField(
                   controller: _nameController,
                   decoration: const InputDecoration(
@@ -351,9 +390,7 @@ class _EditReservationDialogState extends State<EditReservationDialog> {
                   ),
                   validator: validateName,
                 ),
-
                 const SizedBox(height: 12),
-
                 TextFormField(
                   controller: _phoneController,
                   keyboardType: TextInputType.phone,
@@ -363,16 +400,12 @@ class _EditReservationDialogState extends State<EditReservationDialog> {
                   ),
                   validator: validatePhone,
                 ),
-
                 const SizedBox(height: 16),
                 const Divider(),
-
-                // RESERVATION DETAILS
                 _sectionTitle(
                   'Reservation Details',
                   Icons.hotel_outlined,
                 ),
-
                 DropdownButtonFormField<String>(
                   value: _roomTypes.contains(_roomType)
                       ? _roomType
@@ -393,11 +426,11 @@ class _EditReservationDialogState extends State<EditReservationDialog> {
                     }
                   },
                 ),
-
                 const SizedBox(height: 12),
-
                 DropdownButtonFormField<int>(
-                  value: _guests >= 1 && _guests <= 6 ? _guests : 1,
+                  value: _guests >= 1 && _guests <= 6
+                      ? _guests
+                      : 1,
                   decoration: const InputDecoration(
                     labelText: 'Number of guests',
                     prefixIcon: Icon(Icons.people_outline),
@@ -415,9 +448,7 @@ class _EditReservationDialogState extends State<EditReservationDialog> {
                     }
                   },
                 ),
-
                 const SizedBox(height: 12),
-
                 InkWell(
                   onTap: _pickDate,
                   borderRadius: BorderRadius.circular(14),
@@ -432,16 +463,12 @@ class _EditReservationDialogState extends State<EditReservationDialog> {
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 16),
                 const Divider(),
-
-                // ADDITIONAL OPTIONS
                 _sectionTitle(
                   'Additional Options',
                   Icons.room_service_outlined,
                 ),
-
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Include breakfast'),
@@ -475,11 +502,15 @@ class _EditReservationDialogState extends State<EditReservationDialog> {
                     strokeWidth: 2,
                   ),
                 )
-              : const Icon(Icons.save_outlined, size: 18),
-          label: Text(_isSaving ? 'Saving...' : 'Save Changes'),
+              : const Icon(
+                  Icons.save_outlined,
+                  size: 18,
+                ),
+          label: Text(
+            _isSaving ? 'Saving...' : 'Save Changes',
+          ),
         ),
       ],
     );
   }
 }
-

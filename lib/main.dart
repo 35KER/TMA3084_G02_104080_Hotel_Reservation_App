@@ -6,6 +6,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import 'my_bookings_page.dart';
 import 'ai_screen.dart';
@@ -14,10 +15,11 @@ import 'firebase_options.dart';
 import 'home_screen.dart';
 import 'booking_form_page.dart';
 import 'validators.dart';
+import 'map_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
+  await dotenv.load();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   await FirebaseAppCheck.instance.activate(
@@ -88,6 +90,7 @@ class HotelReservationApp extends StatelessWidget {
         '/booking': (context) => const BookingFormPage(),
         '/my-bookings': (context) => const MyBookingsPage(),
         '/ai': (context) => AiScreen(service: FirebaseAiService()),
+        '/map': (context) => const MapScreen(),
       },
     );
   }
@@ -133,13 +136,17 @@ Widget sectionCard(BuildContext context, String title, Widget child) {
 
 // LOGIN AND REGISTER SCREEN
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  final FirebaseAuth? auth;
+
+  const LoginScreen({super.key, this.auth});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  FirebaseAuth get _auth => widget.auth ?? FirebaseAuth.instance;
+
   final _formKey = GlobalKey<FormState>();
 
   final _email = TextEditingController();
@@ -160,78 +167,54 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  // Password validation
   String? _validatePassword(String? value) {
     final pass = value ?? '';
-
-    if (pass.isEmpty) {
-      return 'Please enter a password';
-    }
-
+    if (pass.isEmpty) return 'Please enter a password';
     if (_isRegistering && pass.length < 6) {
       return 'Password is too weak. Use at least 6 characters.';
     }
-
     return null;
   }
 
-  // Confirm password validation
   String? _validateConfirmPassword(String? value) {
     if (value == null || value.isEmpty) {
       return 'Please confirm your password';
     }
-
-    if (value != _pass.text) {
-      return 'Passwords do not match';
-    }
-
+    if (value != _pass.text) return 'Passwords do not match';
     return null;
   }
 
-  // Switch between Login and Register
   void _toggleMode() {
     setState(() {
       _isRegistering = !_isRegistering;
-
       _emailError = null;
       _passError = null;
-
       _confirmPass.clear();
     });
-
     _formKey.currentState?.reset();
   }
 
-  // Show error under the field
   void _fail(String message, {String? emailError, String? passError}) {
     if (!mounted) return;
-
     setState(() {
       _emailError = emailError;
       _passError = passError;
     });
-
     _formKey.currentState?.validate();
-
   }
 
-  // Register button
   Future<void> _register() async {
     _emailError = null;
     _passError = null;
-
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _busy = true);
-
     try {
-      await FirebaseAuth.instance.createUserWithEmailAndPassword(
+      await _auth.createUserWithEmailAndPassword(
         email: _email.text.trim(),
         password: _pass.text,
       );
-
       if (!mounted) return;
-
       Navigator.pushReplacementNamed(context, '/home');
     } on FirebaseAuthException catch (e) {
       if (e.code == 'weak-password') {
@@ -255,29 +238,22 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (e) {
       _fail('Something went wrong. Try again.');
     } finally {
-      if (mounted) {
-        setState(() => _busy = false);
-      }
+      if (mounted) setState(() => _busy = false);
     }
   }
 
-  // Login button
   Future<void> _login() async {
     _emailError = null;
     _passError = null;
-
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _busy = true);
-
     try {
-      await FirebaseAuth.instance.signInWithEmailAndPassword(
+      await _auth.signInWithEmailAndPassword(
         email: _email.text.trim(),
         password: _pass.text,
       );
-
       if (!mounted) return;
-
       Navigator.pushReplacementNamed(context, '/home');
     } on FirebaseAuthException catch (e) {
       if (e.code == 'invalid-credential' ||
@@ -293,13 +269,10 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (e) {
       _fail('Something went wrong. Try again.');
     } finally {
-      if (mounted) {
-        setState(() => _busy = false);
-      }
+      if (mounted) setState(() => _busy = false);
     }
   }
 
-  // Welcome banner
   Widget _welcomeBanner(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(18),
@@ -323,9 +296,9 @@ class _LoginScreenState extends State<LoginScreen> {
                 Text(
                   'Welcome to Hotel Reservation',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: const Color(0xFF365B3E),
-                  ),
+                        fontWeight: FontWeight.bold,
+                        color: const Color(0xFF365B3E),
+                      ),
                 ),
                 const SizedBox(height: 4),
                 const Text(
@@ -358,7 +331,6 @@ class _LoginScreenState extends State<LoginScreen> {
           children: [
             _welcomeBanner(context),
             const SizedBox(height: 16),
-
             Form(
               key: _formKey,
               child: AnimatedSwitcher(
@@ -377,7 +349,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Email field
                         TextFormField(
                           controller: _email,
                           keyboardType: TextInputType.emailAddress,
@@ -386,16 +357,11 @@ class _LoginScreenState extends State<LoginScreen> {
                             hintText: 'Email address',
                             prefixIcon: Icon(Icons.email_outlined),
                           ),
-                          onChanged: (_) {
-                            _emailError = null;
-                          },
+                          onChanged: (_) => _emailError = null,
                           validator: (value) =>
                               _emailError ?? validateEmail(value),
                         ),
-
                         const SizedBox(height: 14),
-
-                        // Password field
                         TextFormField(
                           controller: _pass,
                           obscureText: true,
@@ -404,14 +370,10 @@ class _LoginScreenState extends State<LoginScreen> {
                             hintText: 'Password',
                             prefixIcon: Icon(Icons.lock_outline),
                           ),
-                          onChanged: (_) {
-                            _passError = null;
-                          },
+                          onChanged: (_) => _passError = null,
                           validator: (value) =>
                               _passError ?? _validatePassword(value),
                         ),
-
-                        // Confirm password (Register only)
                         if (_isRegistering) ...[
                           const SizedBox(height: 14),
                           TextFormField(
@@ -426,10 +388,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             validator: _validateConfirmPassword,
                           ),
                         ],
-
                         const SizedBox(height: 22),
-
-                        // Login or Register button
                         FilledButton(
                           onPressed: _busy
                               ? null
@@ -444,10 +403,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 )
                               : Text(_isRegistering ? 'Register' : 'Login'),
                         ),
-
                         const SizedBox(height: 10),
-
-                        // Switch form button
                         TextButton(
                           onPressed: _busy ? null : _toggleMode,
                           child: Text(
