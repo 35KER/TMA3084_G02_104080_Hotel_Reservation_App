@@ -32,7 +32,7 @@ class MapScreen extends StatefulWidget {
   State<MapScreen> createState() => _MapScreenState();
 }
 
-class _MapScreenState extends State<MapScreen> {
+class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   FirebaseFirestore get _firestore =>
       widget.firestore ?? FirebaseFirestore.instance;
 
@@ -53,11 +53,19 @@ class _MapScreenState extends State<MapScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _map = MapController();
     _search = TextEditingController();
     _location = widget.locationService ?? GeolocatorLocationService();
     _geocode = widget.geocodeService ?? FmGeocodeService();
     _refreshLocationPermission();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshLocationPermission();
+    }
   }
 
   Future<void> _refreshLocationPermission() async {
@@ -76,6 +84,7 @@ class _MapScreenState extends State<MapScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _map.dispose();
     _search.dispose();
     super.dispose();

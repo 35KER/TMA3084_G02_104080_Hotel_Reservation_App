@@ -52,4 +52,27 @@ void main() {
     expect(find.text(permissionMessage), findsNothing);
     expect(find.text('Open settings'), findsNothing);
   });
+
+  testWidgets('hides the message after permission is granted in Settings', (
+    tester,
+  ) async {
+    var permission = LocationPermission.denied;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MapScreen(
+          firestore: FakeFirebaseFirestore(),
+          checkPermission: () async => permission,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text(permissionMessage), findsOneWidget);
+
+    permission = LocationPermission.whileInUse;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+
+    expect(find.text(permissionMessage), findsNothing);
+    expect(find.text('Open settings'), findsNothing);
+  });
 }
