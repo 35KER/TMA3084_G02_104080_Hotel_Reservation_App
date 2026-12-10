@@ -18,19 +18,21 @@ class MapScreen extends StatefulWidget {
   final FirebaseFirestore? firestore;
   final LocationService? locationService;
   final GeocodeService? geocodeService;
+  final Future<LocationPermission> Function() checkPermission;
 
   const MapScreen({
     super.key,
     this.firestore,
     this.locationService,
     this.geocodeService,
+    this.checkPermission = Geolocator.checkPermission,
   });
 
   @override
   State<MapScreen> createState() => _MapScreenState();
 }
 
-class _MapScreenState extends State<MapScreen> {
+class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   FirebaseFirestore get _firestore =>
       widget.firestore ?? FirebaseFirestore.instance;
 
@@ -39,6 +41,7 @@ class _MapScreenState extends State<MapScreen> {
 
   late final MapController _map;
   bool isSearching = false;
+  bool _locationPermissionOff = false;
   LatLng? currentLocation;
   late TextEditingController _search;
 
@@ -50,14 +53,38 @@ class _MapScreenState extends State<MapScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _map = MapController();
     _search = TextEditingController();
     _location = widget.locationService ?? GeolocatorLocationService();
     _geocode = widget.geocodeService ?? FmGeocodeService();
+    _refreshLocationPermission();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshLocationPermission();
+    }
+  }
+
+  Future<void> _refreshLocationPermission() async {
+    try {
+      final permission = await widget.checkPermission();
+      if (!mounted) return;
+      setState(() {
+        _locationPermissionOff =
+            permission == LocationPermission.denied ||
+            permission == LocationPermission.deniedForever;
+      });
+    } catch (_) {
+      // Permission status could not be read; leave the banner hidden.
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _map.dispose();
     _search.dispose();
     super.dispose();
@@ -175,7 +202,7 @@ class _MapScreenState extends State<MapScreen> {
     return 'Nearest Hotel: $nearestHotel ($distanceText away)';
   }
 
-  // Locate me 
+  // Locate me
   Future<void> _locateMe(BuildContext context) async {
     if (isSearching) return;
     setState(() => isSearching = true);
@@ -353,6 +380,31 @@ class _MapScreenState extends State<MapScreen> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (_locationPermissionOff)
+                Material(
+                  color: Theme.of(context).colorScheme.errorContainer,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
+                    ),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Location permission is off. Turn it on in Settings to use Locate me.',
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () {
+                            Geolocator.openAppSettings();
+                          },
+                          child: const Text('Open settings'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: TextField(
